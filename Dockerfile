@@ -37,7 +37,9 @@ COPY docker-entrypoint.sh /opt/docker-entrypoint.sh
 USER root
 RUN chmod +x /opt/docker-entrypoint.sh && \
     microdnf install -y postgresql && \
-    microdnf clean all
+    microdnf clean all && \
+    mkdir -p /opt/uploads && \
+    chown -R jboss:jboss /opt/uploads /opt/migrations /opt/docker-entrypoint.sh
 USER jboss
 
 EXPOSE 8080
