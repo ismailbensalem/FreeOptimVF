@@ -36,8 +36,8 @@ COPY database/migrations/ /opt/migrations/
 COPY docker-entrypoint.sh /opt/docker-entrypoint.sh
 USER root
 RUN chmod +x /opt/docker-entrypoint.sh && \
-    apt-get update -qq && apt-get install -y -qq postgresql-client && \
-    rm -rf /var/lib/apt/lists/*
+    microdnf install -y postgresql && \
+    microdnf clean all
 USER jboss
 
 EXPOSE 8080
