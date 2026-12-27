@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://ton-backend.railway.app/fretoptim/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://freeoptimvf.fly.dev/fretoptim/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
