@@ -1,19 +1,24 @@
-# ─── Étape 1 : compilation Maven + téléchargement du driver PostgreSQL ─────────
+# ─── Étape 1 : compilation Maven ───────────────────────────────────────────────
 FROM maven:3.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
 COPY backend/ backend/
 
-# Compile le WAR + télécharge le driver PostgreSQL en même temps
-RUN mvn -q -f backend/pom.xml clean package -DskipTests && \
-    mvn -q -f backend/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.6.1:copy \
-    -Dartifact=org.postgresql:postgresql:42.7.15:jar \
-    -DoutputDirectory=/tmp/pg-driver
+# Désactive la vérification SSL spécifique aux certificats Windows (jvm.config local)
+# et compile le WAR
+RUN echo "" > backend/.mvn/jvm.config && \
+    mvn -q -f backend/pom.xml clean package -DskipTests
+
+# Télécharge le driver PostgreSQL directement avec wget
+RUN apt-get update -qq && apt-get install -y -qq wget && \
+    mkdir -p /tmp/pg-driver && \
+    wget -q -O /tmp/pg-driver/postgresql-42.7.15.jar \
+    "https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.15/postgresql-42.7.15.jar"
 
 # ─── Étape 2 : image WildFly ────────────────────────────────────────────────────
 FROM quay.io/wildfly/wildfly:41.0.0.Final-jdk21
 
-# Copie du driver depuis l'étape build (pas de téléchargement réseau ici)
+# Copie du driver depuis l'étape build
 COPY --from=build /tmp/pg-driver/postgresql-42.7.15.jar /tmp/postgresql.jar
 
 # Installation du module PostgreSQL + datasource + sécurité Jakarta
@@ -31,7 +36,7 @@ COPY --from=build /app/backend/target/fretoptim.war /opt/jboss/wildfly/standalon
 # Copie des migrations SQL
 COPY database/migrations/ /opt/migrations/
 
-# Script de démarrage
+# Script de démarrage + installation postgresql-client pour les migrations
 COPY docker-entrypoint.sh /opt/docker-entrypoint.sh
 USER root
 RUN chmod +x /opt/docker-entrypoint.sh && \
