@@ -18,55 +18,6 @@ export FRETOPTIM_CORS_ORIGIN="${FRETOPTIM_CORS_ORIGIN:-*}"
 
 mkdir -p "$FRETOPTIM_UPLOAD_DIR"
 
-# ── Attente PostgreSQL ───────────────────────────────────────────────────────
-DB_HOST=$(echo "$FRETOPTIM_DB_URL" | sed -E 's|jdbc:postgresql://([^:/]+).*|\1|')
-DB_PORT="5432"
-
-echo "-> Attente de PostgreSQL ($DB_HOST:$DB_PORT)..."
-for i in $(seq 1 30); do
-    if psql "$FRETOPTIM_DB_URL" -c "SELECT 1" > /dev/null 2>&1; then
-        echo "   PostgreSQL prêt."
-        break
-    fi
-    if [ "$i" -eq 30 ]; then
-        echo "ERREUR : PostgreSQL inaccessible après 30 tentatives"
-        exit 1
-    fi
-    echo "   Tentative $i/30..."
-    sleep 2
-done
-
-# ── Migrations SQL ───────────────────────────────────────────────────────────
-# Convertit jdbc:postgresql://host/db?params en postgresql://user:pass@host/db?params
-PG_URL="postgresql://${FRETOPTIM_DB_USER}:${FRETOPTIM_DB_PASSWORD}@$(echo "$FRETOPTIM_DB_URL" | sed -E 's|jdbc:postgresql://||')"
-export PGPASSWORD="$FRETOPTIM_DB_PASSWORD"
-
-echo "-> Application des migrations SQL..."
-psql "$PG_URL" -q \
-    -c "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, description TEXT NOT NULL, date_application TIMESTAMPTZ NOT NULL DEFAULT now());"
-
-APPLIED=$(psql "$PG_URL" -t -A \
-    -c "SELECT version FROM schema_version;" 2>/dev/null || echo "")
-
-for f in $(ls /opt/migrations/V*.sql 2>/dev/null | sort); do
-    filename=$(basename "$f")
-    if [[ "$filename" =~ ^V([0-9]+)__(.+)\.sql$ ]]; then
-        version="${BASH_REMATCH[1]}"
-        description="${BASH_REMATCH[2]//_/ }"
-        version_int=$((10#$version))
-        if echo "$APPLIED" | grep -qx "$version_int"; then
-            continue
-        fi
-        echo "   -> Migration V$version : $filename"
-        psql "$PG_URL" -q \
-            --single-transaction -v ON_ERROR_STOP=1 -f "$f" \
-            -c "INSERT INTO schema_version (version, description) VALUES ($version_int, '$description');"
-    fi
-done
-
-unset PGPASSWORD
-echo "-> Migrations terminées."
-
 # ── Démarrage WildFly ────────────────────────────────────────────────────────
 echo "-> Démarrage de WildFly..."
 exec /opt/jboss/wildfly/bin/standalone.sh \
