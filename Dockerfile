@@ -1,20 +1,25 @@
-# ─── Étape 1 : compilation Maven ───────────────────────────────────────────────
+# ─── Étape 1 : compilation Maven + téléchargement du driver PostgreSQL ─────────
 FROM maven:3.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
 COPY backend/ backend/
-RUN mvn -q -f backend/pom.xml clean package -DskipTests
-# Résultat : backend/target/fretoptim.war
 
-# ─── Étape 2 : image WildFly prête pour la production ──────────────────────────
+# Télécharge le driver PostgreSQL via Maven (même mécanisme que setup-wildfly.ps1)
+RUN mvn -q dependency:copy \
+    -Dartifact=org.postgresql:postgresql:42.7.15 \
+    -DoutputDirectory=/tmp/pg-driver \
+    -f backend/pom.xml
+
+# Compile le WAR
+RUN mvn -q -f backend/pom.xml clean package -DskipTests
+
+# ─── Étape 2 : image WildFly ────────────────────────────────────────────────────
 FROM quay.io/wildfly/wildfly:41.0.0.Final-jdk21
 
-# Pilote PostgreSQL 42.7.15
-ARG PG_DRIVER_VERSION=42.7.15
-RUN curl -sSf -o /tmp/postgresql.jar \
-    "https://repo.maven.apache.org/maven2/org/postgresql/postgresql/${PG_DRIVER_VERSION}/postgresql-${PG_DRIVER_VERSION}.jar"
+# Copie du driver depuis l'étape build (pas de téléchargement réseau ici)
+COPY --from=build /tmp/pg-driver/postgresql-42.7.15.jar /tmp/postgresql.jar
 
-# Installation du module PostgreSQL dans WildFly
+# Installation du module PostgreSQL + datasource + sécurité Jakarta
 RUN /opt/jboss/wildfly/bin/jboss-cli.sh \
     "embed-server --server-config=standalone.xml --std-out=discard, \
      module add --name=org.postgresql --resources=/tmp/postgresql.jar --dependencies=javax.api,jakarta.transaction.api, \
@@ -29,10 +34,12 @@ COPY --from=build /app/backend/target/fretoptim.war /opt/jboss/wildfly/standalon
 # Copie des migrations SQL
 COPY database/migrations/ /opt/migrations/
 
-# Script de démarrage (migrations + WildFly)
+# Script de démarrage
 COPY docker-entrypoint.sh /opt/docker-entrypoint.sh
 USER root
-RUN chmod +x /opt/docker-entrypoint.sh
+RUN chmod +x /opt/docker-entrypoint.sh && \
+    apt-get update -qq && apt-get install -y -qq postgresql-client && \
+    rm -rf /var/lib/apt/lists/*
 USER jboss
 
 EXPOSE 8080
