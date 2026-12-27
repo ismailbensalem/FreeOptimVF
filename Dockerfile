@@ -4,14 +4,11 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 COPY backend/ backend/
 
-# Télécharge le driver PostgreSQL via Maven (même mécanisme que setup-wildfly.ps1)
-RUN mvn -q dependency:copy \
-    -Dartifact=org.postgresql:postgresql:42.7.15 \
-    -DoutputDirectory=/tmp/pg-driver \
-    -f backend/pom.xml
-
-# Compile le WAR
-RUN mvn -q -f backend/pom.xml clean package -DskipTests
+# Compile le WAR + télécharge le driver PostgreSQL en même temps
+RUN mvn -q -f backend/pom.xml clean package -DskipTests && \
+    mvn -q -f backend/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.6.1:copy \
+    -Dartifact=org.postgresql:postgresql:42.7.15:jar \
+    -DoutputDirectory=/tmp/pg-driver
 
 # ─── Étape 2 : image WildFly ────────────────────────────────────────────────────
 FROM quay.io/wildfly/wildfly:41.0.0.Final-jdk21
