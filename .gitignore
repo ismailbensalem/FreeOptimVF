@@ -1,0 +1,40 @@
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+
+# Backend (Maven)
+backend/target/
+
+# Frontend (npm / Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Fichiers telecharges par les scripts (pilote JDBC)
+scripts/.cache/
+
+# Fichiers deposes par les utilisateurs (ne doivent jamais etre versionnes)
+uploads/
+
+# IDE et systeme
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+Thumbs.db
+.DS_Store
+*.log
+
+# Tests de bout en bout (Playwright)
+e2e/node_modules/
+e2e/rapport/
+e2e/resultats/
+
+# Archive de remise (creee par scripts/package.ps1)
+FretOptim.zip
+
+# Cahier des charges fourni par l enseignant : garde en local, non versionne
+docs/*.docx

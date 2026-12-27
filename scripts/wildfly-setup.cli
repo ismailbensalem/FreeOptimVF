@@ -1,0 +1,18 @@
+# Modele de script jboss-cli (le chemin __DRIVER_JAR__ est remplace par setup-wildfly.ps1).
+# Idempotent : ne recree ni le module, ni le pilote, ni la datasource s'ils existent deja.
+
+embed-server --server-config=standalone.xml --std-out=discard
+
+if (outcome != success) of /subsystem=datasources/jdbc-driver=postgresql:read-resource
+    module add --name=org.postgresql --resources=__DRIVER_JAR__ --dependencies=javax.api,jakarta.transaction.api
+    /subsystem=datasources/jdbc-driver=postgresql:add(driver-name=postgresql,driver-module-name=org.postgresql,driver-xa-datasource-class-name=org.postgresql.xa.PGXADataSource)
+end-if
+
+if (outcome != success) of /subsystem=datasources/data-source=FretOptimDS:read-resource
+    /subsystem=datasources/data-source=FretOptimDS:add(jndi-name=java:jboss/datasources/FretOptimDS,driver-name=postgresql,connection-url="${env.FRETOPTIM_DB_URL}",user-name="${env.FRETOPTIM_DB_USER}",password="${env.FRETOPTIM_DB_PASSWORD}",min-pool-size=1,max-pool-size=20,validate-on-match=true,background-validation=false,valid-connection-checker-class-name=org.jboss.jca.adapters.jdbc.extensions.postgres.PostgreSQLValidConnectionChecker,exception-sorter-class-name=org.jboss.jca.adapters.jdbc.extensions.postgres.PostgreSQLExceptionSorter)
+end-if
+
+# Jakarta Security (HttpAuthenticationMechanism de l'application) : necessite integrated-jaspi=false.
+/subsystem=undertow/application-security-domain=other:write-attribute(name=integrated-jaspi,value=false)
+
+stop-embedded-server
